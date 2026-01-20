@@ -1,0 +1,127 @@
+﻿<!DOCTYPE html>
+<html>
+<head>
+    <title>P2P Pirate Ship</title>
+    <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
+    <style>
+        body { margin: 0; background: #0077be; font-family: sans-serif; overflow: hidden; color: white; }
+        #overlay { position: absolute; top: 10px; left: 10px; background: rgba(0,0,0,0.5); padding: 15px; border-radius: 8px; }
+        input { padding: 5px; border-radius: 4px; border: none; }
+        button { cursor: pointer; background: #5d4037; color: white; border: none; padding: 5px 10px; border-radius: 4px; }
+        canvas { display: block; }
+    </style>
+</head>
+<body>
+
+
+<div id="overlay">
+    <div>Your ID: <b id="my-id">...</b></div>
+    <hr>
+    <input type="text" id="peer-id" placeholder="Friend's ID">
+    <button onclick="connectToFriend()">Connect to Ship</button>
+</div>
+
+
+<canvas id="gameCanvas"></canvas>
+
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+
+
+    // --- P2P LOGIC ---
+    const peer = new Peer(); // Free public broker server
+    let conn;
+    let otherPlayer = null;
+
+
+    peer.on('open', (id) => {
+        document.getElementById('my-id').innerText = id;
+    });
+
+
+    // When someone connects to YOU
+    peer.on('connection', (c) => {
+        conn = c;
+        setupConnection();
+    });
+
+
+    // When YOU connect to someone else
+    function connectToFriend() {
+        const friendId = document.getElementById('peer-id').value;
+        conn = peer.connect(friendId);
+        setupConnection();
+    }
+
+
+    function setupConnection() {
+        conn.on('data', (data) => {
+            otherPlayer = data; // Receive their position
+        });
+    }
+
+
+    // --- GAME LOGIC ---
+    const ship = { x: 300, y: 300, angle: 0, speed: 0 };
+    const keys = {};
+    window.onkeydown = (e) => keys[e.code] = true;
+    window.onkeyup = (e) => keys[e.code] = false;
+
+
+    function gameLoop() {
+        if (keys['KeyW']) ship.speed += 0.05;
+        if (keys['KeyS']) ship.speed -= 0.05;
+        if (keys['KeyA']) ship.angle -= 0.04;
+        if (keys['KeyD']) ship.angle += 0.04;
+
+
+        ship.speed *= 0.98;
+        ship.x += Math.cos(ship.angle) * ship.speed;
+        ship.y += Math.sin(ship.angle) * ship.speed;
+
+
+        // Send your position to your friend
+        if (conn && conn.open) {
+            conn.send({ x: ship.x, y: ship.y, angle: ship.angle });
+        }
+
+
+        draw();
+        requestAnimationFrame(gameLoop);
+    }
+
+
+    function draw() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        
+        // Draw You
+        drawShip(ship.x, ship.y, ship.angle, 'brown');
+
+
+        // Draw Friend
+        if (otherPlayer) {
+            drawShip(otherPlayer.x, otherPlayer.y, otherPlayer.angle, 'red');
+        }
+    }
+
+
+    function drawShip(x, y, angle, color) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(angle);
+        ctx.fillStyle = color;
+        ctx.fillRect(-20, -10, 40, 20);
+        ctx.fillStyle = 'white';
+        ctx.fillRect(-2, -15, 4, 30);
+        ctx.restore();
+    }
+
+
+    gameLoop();
+</script>
+</body>
+</html>
